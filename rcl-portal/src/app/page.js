@@ -16,13 +16,13 @@ export const metadata = {
     url: 'https://rcl.rotaract3220.org/',
     siteName: 'RCL Portal',
     type: 'website',
-    images: [{ url: '/images/e-arena-meta.png', width: 1200, height: 630, alt: 'Rotaract Champions League 2026-27', type: 'image/png' }],
+    images: [{ url: '/images/rcl-preview-v2.png', width: 1200, height: 630, alt: 'Rotaract Champions League 2026-27', type: 'image/png' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Rotaract Champions League 2026-27',
     description: 'Records. Champions. Legends.',
-    images: ['/images/e-arena-meta.png'],
+    images: ['/images/rcl-preview-v2.png'],
   },
 }
 
