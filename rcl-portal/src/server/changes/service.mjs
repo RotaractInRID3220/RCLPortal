@@ -43,32 +43,32 @@ const REG_SQL = `SELECT r.id, r.member_id, r.sport_id, r.club_id, r.main_player,
                  FROM registrations r JOIN events e USING (sport_id) WHERE r.id = ANY($1) ORDER BY r.id FOR UPDATE OF r`
 async function lockRegistrations(c, ids) { return (await c.query(REG_SQL, [ids])).rows }
 
+/** Every registration the same player holds in this club (a replacement takes over all of them), locked, in id order. */
+async function lockPlayerRegistrations(c, memberId, clubId) {
+  const { rows } = await c.query('SELECT id FROM registrations WHERE member_id = $1 AND club_id = $2', [memberId, clubId])
+  return lockRegistrations(c, rows.map((r) => r.id))
+}
+
 async function hasPendingChange(c, regIds) {
   const { rows } = await c.query(
-    `SELECT 1 FROM replacement_requests WHERE status = 0 AND registration_id = ANY($1)
+    `SELECT 1 FROM replacement_requests q WHERE q.status = 0 AND (q.registration_id = ANY($1)
+        OR EXISTS (SELECT 1 FROM registrations r WHERE r.id = ANY($1) AND r.member_id = q.original_member_id AND r.club_id = q.club_id))   -- a replacement covers all of the player's sports
      UNION ALL SELECT 1 FROM swap_requests WHERE status = 0 AND (reg1_id = ANY($1) OR reg2_id = ANY($1)) LIMIT 1`, [regIds])
   return rows.length > 0
 }
 
 // ================================================================ replacements
 
-/** Can `replacementMemberId` take over registration `reg`? Re-run at request time AND at approval. */
-async function checkReplacementTarget(c, { reg, replacementMemberId, riId, settings }) {
-  if (reg.member_id === replacementMemberId) return fail(400, 'same_player', 'The replacement must be a different player.')
+/** Can `replacementMemberId` take over every registration in `regs` (all the old player's sports)? Re-run at request time AND at approval. */
+async function checkReplacementTarget(c, { regs, replacementMemberId, riId, settings }) {
+  const first = regs[0]
+  if (first.member_id === replacementMemberId) return fail(400, 'same_player', 'The replacement must be a different player.')
   const { rows: [member] } = await c.query('SELECT * FROM rmis_members WHERE member_id = $1', [replacementMemberId])
   if (!member) return fail(404, 'member_not_found', 'The replacement is not a known member. Refresh the club from RMIS and try again.')
-  if (member.club_id !== reg.club_id) return fail(403, 'not_your_club_member', 'The replacement must be a member of the same club.')
+  if (member.club_id !== first.club_id) return fail(403, 'not_your_club_member', 'The replacement must be a member of the same club.')
   const elig = memberEligibility(eligibilityInput(member), { cutoff: settings['membership.cutoff'] })
   if (!elig.ok) return fail(422, elig.code, elig.message)
-  const { rows: [club] } = await c.query('SELECT category FROM clubs WHERE club_id = $1', [reg.club_id])
-  if (!club || !categoryOk(club.category, reg.event_category)) return fail(422, 'category_mismatch', `This sport is for ${reg.event_category} clubs.`)
-  if (!eventGenderOk(reg.gender_type, member.gender)) return fail(422, 'gender_mismatch', `This sport is for ${reg.gender_type === 'male' ? 'male' : 'female'} players.`)
-  const { rows: others } = await c.query(
-    'SELECT r.main_player, p.gender FROM registrations r JOIN players p USING (member_id) WHERE r.sport_id = $1 AND r.club_id = $2 AND r.id <> $3', [reg.sport_id, reg.club_id, reg.id])
-  const pair = mixedPairCheck({ event: reg, mainPlayer: reg.main_player, gender: member.gender, others })
-  if (!pair.ok) return fail(422, pair.code, pair.message)
-  const { rows: [dup] } = await c.query('SELECT 1 FROM registrations WHERE member_id = $1 AND sport_id = $2', [replacementMemberId, reg.sport_id])
-  if (dup) return fail(409, 'already_registered', 'The replacement is already registered for this sport.')
+  const { rows: [club] } = await c.query('SELECT category FROM clubs WHERE club_id = $1', [first.club_id])
 
   const { rows: [existing] } = await c.query('SELECT club_id, ri_id, converted FROM players WHERE member_id = $1', [replacementMemberId])
   if (existing && existing.club_id !== member.club_id) {
@@ -84,16 +84,31 @@ async function checkReplacementTarget(c, { reg, replacementMemberId, riId, setti
   } else if (riId) ri = String(riId).trim().slice(0, 30) || null
 
   const { rows: current } = await c.query('SELECT r.sport_id, e.sport_day, e.limit_group FROM registrations r JOIN events e USING (sport_id) WHERE r.member_id = $1', [replacementMemberId])
-  const lim = checkRegistrationLimits({ existing: current, candidate: { sport_id: reg.sport_id, sport_day: reg.sport_day, limit_group: reg.limit_group }, rules: settings['limits.groups'] })
-  if (!lim.ok) return fail(lim.code === 'limits_not_configured' ? 503 : 422, lim.code, lim.message)
+  for (const reg of regs) {
+    const sportFail = (status, code, message) => fail(status, code, regs.length > 1 ? `${reg.sport_name}: ${message}` : message)
+    if (!club || !categoryOk(club.category, reg.event_category)) return sportFail(422, 'category_mismatch', `This sport is for ${reg.event_category} clubs.`)
+    if (!eventGenderOk(reg.gender_type, member.gender)) return sportFail(422, 'gender_mismatch', `This sport is for ${reg.gender_type === 'male' ? 'male' : 'female'} players.`)
+    const { rows: others } = await c.query(
+      'SELECT r.main_player, p.gender FROM registrations r JOIN players p USING (member_id) WHERE r.sport_id = $1 AND r.club_id = $2 AND r.id <> $3', [reg.sport_id, reg.club_id, reg.id])
+    const pair = mixedPairCheck({ event: reg, mainPlayer: reg.main_player, gender: member.gender, others })
+    if (!pair.ok) return sportFail(422, pair.code, pair.message)
+    const { rows: [dup] } = await c.query('SELECT 1 FROM registrations WHERE member_id = $1 AND sport_id = $2', [replacementMemberId, reg.sport_id])
+    if (dup) return sportFail(409, 'already_registered', 'The replacement is already registered for this sport. Replace the others one by one with a swap instead.')
+    const cand = { sport_id: reg.sport_id, sport_day: reg.sport_day, limit_group: reg.limit_group }
+    const lim = checkRegistrationLimits({ existing: current, candidate: cand, rules: settings['limits.groups'] })
+    if (!lim.ok) return sportFail(lim.code === 'limits_not_configured' ? 503 : 422, lim.code, lim.message)
+    current.push(cand)
+  }
   return { ok: true, member, norm, ri }
 }
 
-async function applyReplacement(c, reg, target) {
+async function applyReplacement(c, regs, target) {
   await upsertPlayerFromMirror(c, target.member, target.norm, target.ri)
-  const { rowCount } = await c.query('UPDATE registrations SET member_id = $2 WHERE id = $1 AND member_id = $3', [reg.id, target.member.member_id, reg.member_id])
-  if (!rowCount) throw Object.assign(new Error('registration changed'), { stale: true })
-  await handBibsOver(c, [reg.member_id, target.member.member_id])   // the bib number follows the replacement
+  for (const reg of regs) {
+    const { rowCount } = await c.query('UPDATE registrations SET member_id = $2 WHERE id = $1 AND member_id = $3', [reg.id, target.member.member_id, reg.member_id])
+    if (!rowCount) throw Object.assign(new Error('registration changed'), { stale: true })
+  }
+  await handBibsOver(c, [regs[0].member_id, target.member.member_id])   // the bib number follows the replacement
 }
 
 const snapshotOf = (t) => [t.member.membership_id, t.member.full_name || t.member.card_name, t.member.gender, t.norm, t.ri, normaliseNic(t.member.nic), t.member.dob]
@@ -119,11 +134,12 @@ export async function createReplacementRequest({ actor, clubId, registrationId, 
       const [reg] = await lockRegistrations(c, [registrationId])
       if (!reg) return fail(404, 'registration_not_found', 'Registration not found.')
       if (reg.club_id !== clubId) return fail(403, 'forbidden', 'This registration belongs to another club.')
-      if (await hasPendingChange(c, [reg.id])) return fail(409, 'request_pending', 'A request is already pending for this player.')
-      const target = await checkReplacementTarget(c, { reg, replacementMemberId, riId, settings })
+      const regs = await lockPlayerRegistrations(c, reg.member_id, reg.club_id)
+      if (await hasPendingChange(c, regs.map((r) => r.id))) return fail(409, 'request_pending', 'A request is already pending for this player.')
+      const target = await checkReplacementTarget(c, { regs, replacementMemberId, riId, settings })
       if (!target.ok) return target
       const row = await insertReplacementRow(c, { reg, replacementMemberId, target, reason: why, link: lnk.value, actor })
-      await audit(c, actor, 'replacement.request', 'replacement_request', row.id, { registration_id: reg.id, from: reg.member_id, to: replacementMemberId })
+      await audit(c, actor, 'replacement.request', 'replacement_request', row.id, { registration_id: reg.id, from: reg.member_id, to: replacementMemberId, sports: regs.map((r) => r.sport_name) })
       return { ok: true, request: row }
     })
   } catch (e) {
@@ -142,9 +158,10 @@ export async function decideReplacement({ actor, id, approve }) {
         const settings = await settingsOn(c)
         const [reg] = await lockRegistrations(c, [req.registration_id])
         if (!reg || reg.member_id !== req.original_member_id) return fail(409, 'stale_request', 'The registration has changed since this request was made. Reject it and ask the club to submit it again.')
-        const target = await checkReplacementTarget(c, { reg, replacementMemberId: req.replacement_member_id, riId: req.rep_ri_id, settings })
+        const regs = await lockPlayerRegistrations(c, reg.member_id, reg.club_id)
+        const target = await checkReplacementTarget(c, { regs, replacementMemberId: req.replacement_member_id, riId: req.rep_ri_id, settings })
         if (!target.ok) return target
-        await applyReplacement(c, reg, target)
+        await applyReplacement(c, regs, target)
       }
       await c.query('UPDATE replacement_requests SET status = $2, decided_by = $3, decided_at = now() WHERE id = $1', [id, approve ? 1 : 2, actor.member_id])
       await audit(c, actor, approve ? 'replacement.approve' : 'replacement.reject', 'replacement_request', id, { registration_id: req.registration_id, from: req.original_member_id, to: req.replacement_member_id })
@@ -164,12 +181,13 @@ export async function adminReplace({ actor, registrationId, replacementMemberId,
       const settings = await settingsOn(c)
       const [reg] = await lockRegistrations(c, [registrationId])
       if (!reg) return fail(404, 'registration_not_found', 'Registration not found.')
-      if (await hasPendingChange(c, [reg.id])) return fail(409, 'request_pending', 'A request is pending for this player. Decide it first.')
-      const target = await checkReplacementTarget(c, { reg, replacementMemberId, riId, settings })
+      const regs = await lockPlayerRegistrations(c, reg.member_id, reg.club_id)
+      if (await hasPendingChange(c, regs.map((r) => r.id))) return fail(409, 'request_pending', 'A request is pending for this player. Decide it first.')
+      const target = await checkReplacementTarget(c, { regs, replacementMemberId, riId, settings })
       if (!target.ok) return target
-      await applyReplacement(c, reg, target)
+      await applyReplacement(c, regs, target)
       const row = await insertReplacementRow(c, { reg, replacementMemberId, target, reason: why, link: null, actor, decided: true })
-      await audit(c, actor, 'replacement.direct', 'replacement_request', row.id, { registration_id: reg.id, from: reg.member_id, to: replacementMemberId })
+      await audit(c, actor, 'replacement.direct', 'replacement_request', row.id, { registration_id: reg.id, from: reg.member_id, to: replacementMemberId, sports: regs.map((r) => r.sport_name) })
       return { ok: true, request: row }
     })
   } catch (e) {

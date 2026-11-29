@@ -200,6 +200,26 @@ test('admin direct replacement: no window needed, recorded as an approved reques
   assert.equal((await query("SELECT action FROM audit_log WHERE actor_id = 61 AND action = 'replacement.direct'")).rows.length, 1)
 })
 
+// ---------------------------------------------------------------- a replacement takes over every sport
+test('replacement covers ALL the old player\'s sports; one the newcomer already plays blocks the whole thing', async () => {
+  const a = await registered(A, ev.s1)
+  const { rows: [r2] } = await query('INSERT INTO registrations (member_id, sport_id, club_id, main_player) VALUES ($1,$2,$3,true) RETURNING id', [a.member_id, ev.s3, A])
+  const { request } = await ok(rep(a.reg, 951001))
+  assert.equal(await holder(a.reg), a.member_id); assert.equal(await holder(r2.id), a.member_id)   // nothing moves before approval
+  await bad(svc.createSwapRequest({ actor, clubId: A, reg1Id: r2.id, targetSportId: ev.s4, description: 'x' }), 'request_pending')   // the second sport is locked too
+  await ok(svc.decideReplacement({ actor, id: request.id, approve: true }))
+  assert.equal(await holder(a.reg), 951001); assert.equal(await holder(r2.id), 951001)            // both sports went to the newcomer
+  assert.equal((await query('SELECT count(*)::int AS n FROM registrations WHERE member_id = $1', [a.member_id])).rows[0].n, 0)
+
+  const b = await registered(A, ev.s1)
+  await query('INSERT INTO registrations (member_id, sport_id, club_id, main_player) VALUES ($1,$2,$3,true)', [b.member_id, ev.s3, A])
+  const c = await registered(A, ev.s3)   // already plays s3
+  await query("INSERT INTO rmis_members (member_id, membership_id, club_id, status, role_id, card_name, full_name, gender, nic, dob, created_at, updated_at) VALUES ($1,'C1',$2,1,31,'c','c','F','1V','2000-01-01', now(), now()) ON CONFLICT DO NOTHING", [c.member_id, A])
+  const r = await bad(rep(b.reg, c.member_id), 'already_registered', 409)
+  assert.match(r.message, /__ch_s3/)
+  assert.equal(await holder(b.reg), b.member_id)
+})
+
 // ---------------------------------------------------------------- swaps and moves
 test('swap: request -> approve exchanges the two sports (counts unchanged); reject changes nothing', async () => {
   const a = await registered(A, ev.s1), b = await registered(A, ev.s3)

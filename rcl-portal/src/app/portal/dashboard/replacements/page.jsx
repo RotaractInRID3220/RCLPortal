@@ -29,6 +29,16 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -94,6 +104,7 @@ const ReplacementRequestsPage = () => {
   const [supportingLink, setSupportingLink] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [replacementPopoverOpen, setReplacementPopoverOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const replacementCacheRef = useRef(null)
 
@@ -185,6 +196,19 @@ const ReplacementRequestsPage = () => {
     return registeredPlayers.find((player) => player.id === numericId) || null
   }, [registeredPlayers, selectedRegistrationId])
 
+  // A replacement takes over EVERY sport the old player is registered in, not just the one picked above.
+  const playerSports = useMemo(() => {
+    if (!selectedRegistration) return []
+    const out = []
+    for (const [sportId, regs] of Object.entries(context.sportRegistrations || {})) {
+      const mine = Array.isArray(regs) ? regs.find((r) => r.member_id === selectedRegistration.member_id) : null
+      if (!mine) continue
+      const sport = context.sports.find((x) => String(x.sport_id) === String(sportId))
+      out.push({ sport_id: Number(sportId), name: sport?.sport_name || `Sport ${sportId}`, role: mine.main_player ? 'Main player' : 'Reserve' })
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name))
+  }, [context.sportRegistrations, context.sports, selectedRegistration])
+
   // Only the obvious client-side filter: not already in this sport. Gender, cutoff, the per-player
   // limits and the one-per-day rule are checked by the server when the request is submitted.
   const canMemberRegisterForSport = useCallback(
@@ -216,10 +240,12 @@ const ReplacementRequestsPage = () => {
           return false
         }
 
+        const history = context.playerRegistrationMap?.[member.member_id] || []
+        if (playerSports.some((ps) => history.some((h) => Number(h?.sport_id) === ps.sport_id))) return false   // already in one of the sports being taken over
         return canMemberRegisterForSport(member.member_id, selectedSport)
       })
       .sort((a, b) => (a.card_name || '').localeCompare(b.card_name || ''))
-  }, [clubMembers, registeredPlayers, selectedSport, canMemberRegisterForSport])
+  }, [clubMembers, registeredPlayers, selectedSport, canMemberRegisterForSport, playerSports, context.playerRegistrationMap])
 
   const selectedReplacementMember = useMemo(() => {
     if (!selectedReplacementId) return null
@@ -317,6 +343,7 @@ const ReplacementRequestsPage = () => {
 
     try {
       setSubmitting(true)
+      setConfirmOpen(false)
       const result = await submitReplacementRequest(payload)
       
       if (!result.success) {
@@ -499,7 +526,7 @@ const ReplacementRequestsPage = () => {
             <form
               onSubmit={(event) => {
                 event.preventDefault()
-                handleSubmit()
+                if (isFormValid) setConfirmOpen(true)
               }}
               className="bg-white/5 border border-white/15 rounded-xl p-6 space-y-6"
             >
@@ -660,6 +687,40 @@ const ReplacementRequestsPage = () => {
                 </Button>
               </div>
             </form>
+
+            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <AlertDialogContent className="border-white/20 bg-[#1b1022] text-white">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Replace this player in all their sports?</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="space-y-3 text-white/75">
+                      <p>
+                        <span className="font-semibold text-white">{selectedRegistrationSummary?.name}</span> will be replaced by{' '}
+                        <span className="font-semibold text-white">{selectedReplacementMember?.card_name || selectedReplacementMember?.full_name}</span> in
+                        every sport listed below. If you need a different split, use Swaps afterwards.
+                      </p>
+                      <ul className="divide-y divide-white/10 rounded-lg border border-white/15 bg-white/5">
+                        {playerSports.map((ps) => (
+                          <li key={ps.sport_id} className="flex items-center justify-between px-3 py-2 text-sm">
+                            <span className="text-white">{ps.name}</span>
+                            <span className="text-white/60">{ps.role}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-xs text-white/55">
+                        {playerSports.length} sport{playerSports.length === 1 ? '' : 's'} will change. An admin still has to approve the request.
+                      </p>
+                    </div>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel className="cursor-pointer border-white/30 bg-transparent text-white hover:bg-white/10">Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleSubmit} className="cursor-pointer bg-cranberry text-white hover:bg-cranberry/90">
+                    Confirm replacement
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
 
             <div className="rounded-xl border border-white/15 bg-white/5 p-5 lg:w-64 space-y-3">
               <h3 className="font-semibold">Overview</h3>
