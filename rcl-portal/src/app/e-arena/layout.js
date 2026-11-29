@@ -57,11 +57,11 @@ export const metadata = {
     siteName: 'RCL Portal',
     images: [
       {
-        url: '/images/rcl-preview-v2.png',
+        url: '/images/rcl-preview-v3.jpg',
         width: 1200,
         height: 630,
         alt: 'Rotaract Champions League E-Arena - Esports Tournament Preview',
-        type: 'image/png',
+        type: 'image/jpeg',
       },
     ],
     locale: 'en_US',
@@ -72,7 +72,7 @@ export const metadata = {
     card: 'summary_large_image',
     title: 'E-Arena | Rotaract Champions League - Ultimate Esports Tournament',
     description: "Join Rotaract in RID 3220's E-Arena! Compete in Rotaract Champions League esports tournaments and gaming competitions. Experience the thrill of Rotaract sports events.",
-    images: ['/images/rcl-preview-v2.png'],
+    images: ['/images/rcl-preview-v3.jpg'],
     creator: '@RotaractRID3220',
     site: '@RotaractRID3220',
   },
@@ -131,7 +131,7 @@ export default function EArenaLayout({ children }) {
         '@id': 'https://rcl.rotaract3220.org/e-arena/#event',
         name: 'Rotaract Champions League E-Arena',
         description: 'Esports tournament featuring FIFA, Call of Duty Mobile, and Mortal Kombat competitions for Rotaract clubs in RID 3220',
-        image: 'https://rcl.rotaract3220.org/images/rcl-preview-v2.png',
+        image: 'https://rcl.rotaract3220.org/images/rcl-preview-v3.jpg',
         location: {
           '@type': 'VirtualLocation',
           url: 'https://rcl.rotaract3220.org/e-arena',
