@@ -4,7 +4,7 @@ import { defaultLimitGroup } from '../rules/limits.mjs'
 const clamp = (n, lo, hi, d) => { const v = Number.parseInt(n, 10); return Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : d }
 
 export async function listEvents({ sportId, category, day, types, gender, limit, offset } = {}) {
-  const lim = clamp(limit, 1, 500, 100)
+  const lim = clamp(limit, 1, 500, 500)   // the whole season (about 120 events) in one call: pages were hiding Day 04 and Day 05
   const off = clamp(offset, 0, 1_000_000, 0)
   const where = `($1::int IS NULL OR sport_id = $1) AND ($2::text IS NULL OR category = $2) AND ($3::text IS NULL OR sport_day = $3)
                  AND ($4::text[] IS NULL OR sport_type = ANY($4)) AND ($5::text IS NULL OR gender_type = $5)`

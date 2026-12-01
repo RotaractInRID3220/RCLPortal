@@ -23,7 +23,7 @@ INSERT INTO _season_events VALUES
   ('Road Race', 'individual', 'female', 1, 2, 0, 'D-05', 'standard'),
 
   -- ---- Day 01: Track and Field, Netball, Pickleball ------------------------------------------------
-  ('Netball',                'team',   'mixed', 7, 7, 3, 'D-01', 'standard'),
+  ('Netball',                'team',   'female', 7, 7, 3, 'D-01', 'standard'),
   ('Pickleball Mixed Doubles', 'team', 'mixed', 2, 2, 0, 'D-01', 'standard'),
 
   -- ---- Day 02: Badminton, Carrom, Table Tennis, Chess, Futsal ---------------------------------------
