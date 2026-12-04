@@ -2,6 +2,8 @@
 import { clubMembersAtom, userDeetsAtom } from "@/app/state/store";
 import { Button } from "@/components/ui/button";
 import { userLogOut } from "@/services/userServices";
+import { useEventInfo } from "@/hooks/useEventInfo";
+import { isPageOpen } from "@/lib/portalGates.mjs";
 import { useAtom } from "jotai";
 import { useRouter, usePathname } from "next/navigation";
 import React, { useEffect } from "react";
@@ -62,6 +64,7 @@ const PortalSideNav = () => {
   const [clubMembers, setClubMembers] = useAtom(clubMembersAtom);
   const router = useRouter();
   const pathname = usePathname();
+  const eventInfo = useEventInfo();
 
   const handleLogOut = async () => {
     await userLogOut(setUserDetails);
@@ -116,7 +119,7 @@ const PortalSideNav = () => {
 
           {/* Navigation Links */}
           <nav className="w-full flex flex-col space-y-2" aria-label="Portal navigation">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => isPageOpen(item.path, eventInfo)).map((item) => {
               const isActive = item.path === "/portal/dashboard" ? pathname === item.path : pathname?.startsWith(item.path);
               return (
                 <NavLink

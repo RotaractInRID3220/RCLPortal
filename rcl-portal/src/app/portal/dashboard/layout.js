@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import PrivateRoute from "@/lib/PrivateRoute";
 import PortalSideNav from "./components/PortalSideNav";
 import DeviceCheck from "./components/DeviceCheck";
+import PortalGate from "./components/PortalGate";
 import Script from "next/script";
 import fs from 'fs';
 import path from 'path';
@@ -50,7 +51,7 @@ export default function RootLayout({ children }) {
             <div className="flex-1">
               <PrivateRoute accessType="portal">
                   <DeviceCheck>
-                      {children}
+                      <PortalGate>{children}</PortalGate>
                   </DeviceCheck>
                   <Toaster richColors  />
               </PrivateRoute>

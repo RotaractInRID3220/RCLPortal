@@ -33,6 +33,7 @@ INSERT INTO _season_events VALUES
   ('Table Tennis Singles',       'individual', 'male',   1, 1, 0, 'D-02', 'standard'),
   ('Table Tennis Singles',       'individual', 'female', 1, 1, 0, 'D-02', 'standard'),
   ('Table Tennis Mixed Doubles', 'team',       'mixed',  2, 2, 0, 'D-02', 'standard'),
+  ('Carrom Mixed Doubles', 'team',       'mixed',  2, 2, 0, 'D-02', 'standard'),
   ('Carrom Singles', 'individual', 'male',   1, 1, 0, 'D-02', 'standard'),
   ('Carrom Singles', 'individual', 'female', 1, 1, 0, 'D-02', 'standard'),
   ('Chess', 'individual', 'male',   1, 1, 0, 'D-02', 'standard'),
@@ -87,7 +88,7 @@ FROM (
   SELECT unnest(ARRAY['Road Race', 'Cricket', 'Basketball', 'Beach Tag Rugby', 'Netball', 'Tug of War', 'Futsal',
                       'Pickleball Mixed Doubles', 'Beach Handball']) AS name, ARRAY[100, 75, 50] AS podium, 15 AS part          -- team sports
   UNION ALL SELECT unnest(ARRAY['Badminton Singles', 'Table Tennis Singles']), ARRAY[30, 20, 15], 10                               -- racquet singles
-  UNION ALL SELECT unnest(ARRAY['Badminton Mixed Doubles', 'Table Tennis Mixed Doubles', 'Beach Volleyball Mixed Doubles']), ARRAY[40, 20, 15], 10
+  UNION ALL SELECT unnest(ARRAY['Badminton Mixed Doubles', 'Table Tennis Mixed Doubles', 'Beach Volleyball Mixed Doubles', 'Carrom Mixed Doubles']), ARRAY[40, 20, 15], 10
   UNION ALL SELECT unnest(ARRAY['Carrom Singles', 'Chess']), ARRAY[50, 30, 20], 10
   UNION ALL SELECT unnest(ARRAY['100m', '200m', '400m', '800m', 'Shot Put', '4×100m Relay', '4×400m Relay', 'Medley Relay',   -- athletics
                                 '50m Freestyle', '50m Backstroke', '50m Breaststroke', '50m Dolphin',                       -- swimming
