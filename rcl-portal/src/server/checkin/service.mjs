@@ -131,7 +131,7 @@ export async function listDayCheckins({ dayCode = null, sportId = null } = {}) {
 }
 
 const PN_SELECT = `
-  SELECT r.id AS registration_id, r.member_id, p.membership_id, b.club_code, b.club_seq, r.sport_id, r.main_player, p.name AS player_name, p.club_id, c.club_name,
+  SELECT r.id AS registration_id, r.member_id, p.membership_id, b.bib_number, r.sport_id, r.main_player, p.name AS player_name, p.club_id, c.club_name,
          e.sport_name, e.sport_day, EXISTS (SELECT 1 FROM day_registrations d WHERE d.member_id = r.member_id AND d.day_code = e.sport_day) AS is_day_registered
   FROM registrations r JOIN events e USING (sport_id) JOIN players p USING (member_id) LEFT JOIN clubs c ON c.club_id = p.club_id
   LEFT JOIN bib_numbers b ON b.member_id = r.member_id AND e.bib_required
@@ -139,7 +139,7 @@ const PN_SELECT = `
 
 const shapeNumber = (r) => ({
   playerNumber: formatPlayerNumber(r.sport_day, r.registration_id), registrationId: r.registration_id, rmisId: r.membership_id ?? String(r.member_id), memberId: r.member_id,
-  bib: formatBib(r.club_code, r.club_seq),
+  bib: formatBib(r.bib_number),
   playerName: r.player_name, clubName: r.club_name ?? '-', clubId: r.club_id, sportName: r.sport_name, sportId: r.sport_id,
   isMainPlayer: r.main_player, isDayRegistered: r.is_day_registered,
 })

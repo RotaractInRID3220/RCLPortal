@@ -90,8 +90,8 @@ export default function BibNumbersPanel() {
         </div>
       </div>
       <p className="text-white/50 text-sm mb-6">
-        For players in track and field events and the road race. One number per player, numbered per club (CLUB001, CLUB002, ...), never changed afterwards.
-        If a player is replaced, the number goes to the player who takes over.
+        For players in track and field events and the road race. One number per player, handed out in order (001, 002, ...), never changed afterwards.
+        If a player is replaced, the number goes to the player who takes over. {status && `Next number: ${status.next_display}.`}
       </p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
