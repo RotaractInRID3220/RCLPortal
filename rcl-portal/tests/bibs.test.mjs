@@ -35,12 +35,14 @@ after(async () => {
 beforeEach(async () => {
   await cleanup()
   const names = { a: 'Ann', b: 'Bob', c: 'Cy', d: 'Di', e: 'Eve' }
-  for (const [k, id] of Object.entries(P)) await query("INSERT INTO players (member_id, name, club_id, gender, status) VALUES ($1,$2,$3,'F',1)", [id, `Bibber ${names[k]}`, k < 'd' ? A : B])
+  for (const [k, id] of Object.entries(P)) await query("INSERT INTO players (member_id, name, club_id, gender, status, membership_id) VALUES ($1,$2,$3,'F',1,$4)", [id, `Bibber ${names[k]}`, k < 'd' ? A : B, `${k < 'd' ? 'BIBA' : 'BIBB'}${id}`])
 })
 const reg = async (m, sport) => (await query('INSERT INTO registrations (member_id, sport_id, club_id, main_player) VALUES ($1,$2,(SELECT club_id FROM players WHERE member_id=$1),true) RETURNING id', [m, sport])).rows[0].id
-const bibOf = async (m) => (await query('SELECT bib_number FROM bib_numbers WHERE member_id = $1', [m])).rows[0]?.bib_number ?? null
+const bibOf = async (m) => { const r = (await query('SELECT club_code, club_seq FROM bib_numbers WHERE member_id = $1', [m])).rows[0]; return r ? bibs.formatBib(r.club_code, r.club_seq) : null }
+const seqOf = async (m) => (await query('SELECT club_seq FROM bib_numbers WHERE member_id = $1', [m])).rows[0]?.club_seq ?? null
+const idOf = async (m) => (await query('SELECT bib_number FROM bib_numbers WHERE member_id = $1', [m])).rows[0]?.bib_number ?? null
 
-test('only bib events count: chess players get no number; assignment is 3-digit, one per player, idempotent', async () => {
+test('only bib events count: chess players get no number; assignment is club code + 3 digits, one per player, idempotent', async () => {
   await reg(P.a, ev.sprint); await reg(P.a, ev.swim); await reg(P.b, ev.swim); await reg(P.c, ev.chess)
   const before = await bibs.bibStatus()
   const r = await bibs.assignMissingBibs({ actor })
@@ -48,11 +50,11 @@ test('only bib events count: chess players get no number; assignment is 3-digit,
   assert.equal(await bibOf(P.c), null)                                   // chess only
   const na = await bibOf(P.a), nb = await bibOf(P.b)
   assert.ok(na && nb && na !== nb)                                       // A is in 2 bib events but has ONE number
-  assert.match(bibs.formatBib(na), /^\d{3,4}$/)
+  assert.match(na, /^BIB[AB]\d{3}$/)
   const { verifyPlayer, lookupPlayer } = await import('../src/server/checkin/service.mjs')
-  assert.equal((await verifyPlayer(String(P.a), 'D-04')).bib_number, bibs.formatBib(na))      // shown on the scan result
+  assert.equal((await verifyPlayer(String(P.a), 'D-04')).bib_number, na)      // shown on the scan result
   assert.equal((await verifyPlayer(String(P.c), 'D-01')).bib_number, null)
-  assert.equal((await lookupPlayer({ queryText: String(P.a), searchType: 'rmisId', dayCode: 'D-04' })).data.bib_number, bibs.formatBib(na))
+  assert.equal((await lookupPlayer({ queryText: String(P.a), searchType: 'rmisId', dayCode: 'D-04' })).data.bib_number, na)
   assert.equal((await query('SELECT count(*)::int n FROM bib_numbers WHERE member_id = $1', [P.a])).rows[0].n, 1)
   const again = await bibs.assignMissingBibs({ actor })
   assert.equal(again.assigned, 0); assert.equal(await bibOf(P.a), na)    // nothing changes the second time
@@ -61,30 +63,32 @@ test('only bib events count: chess players get no number; assignment is 3-digit,
 
 test('new players later get the next number; existing numbers never change; numbers are 3 digits until 999', async () => {
   await reg(P.a, ev.sprint); await bibs.assignMissingBibs({ actor })
-  const first = await bibOf(P.a)
+  const first = await bibOf(P.a); const firstSeq = await seqOf(P.a)
+  assert.equal(first, 'BIBA001')
   await reg(P.d, ev.sprint); await reg(P.e, ev.swim)
   const r = await bibs.assignMissingBibs({ actor })
   assert.equal(r.assigned, 2)
   assert.equal(await bibOf(P.a), first)
-  assert.ok((await bibOf(P.d)) > first && (await bibOf(P.e)) > first)
-  assert.equal(bibs.formatBib(7), '007'); assert.equal(bibs.formatBib(123), '123'); assert.equal(bibs.formatBib(1234), '1234')
+  assert.equal(await bibOf(P.d), 'BIBB001'); assert.equal(await bibOf(P.e), 'BIBB002')   // numbered per club
+  assert.equal(bibs.formatBib('WEST', 7), 'WEST007'); assert.equal(bibs.formatBib('WEST', 123), 'WEST123'); assert.equal(bibs.formatBib(null, 1), null)
 })
 
 test('the database refuses to change or delete a number, and to give two players one number or one player two', async () => {
   await reg(P.a, ev.sprint); await bibs.assignMissingBibs({ actor })
-  const n = await bibOf(P.a)
+  const n = await idOf(P.a)
+  await assert.rejects(query("UPDATE bib_numbers SET club_seq = 998 WHERE member_id = $1", [P.a]), /cannot be changed/)
   await assert.rejects(query('UPDATE bib_numbers SET bib_number = 998 WHERE member_id = $1', [P.a]), /cannot be changed/)
   await assert.rejects(query('DELETE FROM bib_numbers WHERE member_id = $1', [P.a]), /cannot be deleted/)
-  await assert.rejects(query('INSERT INTO bib_numbers (bib_number, member_id) VALUES ($1, $2)', [n, P.b]), /duplicate key/)
-  await assert.rejects(query('INSERT INTO bib_numbers (bib_number, member_id) VALUES (9990, $1)', [P.a]), /duplicate key/)
+  await assert.rejects(query('INSERT INTO bib_numbers (bib_number, member_id, club_code, club_seq) VALUES ($1, $2, \'ZZ\', 1)', [n, P.b]), /duplicate key/)
+  await assert.rejects(query('INSERT INTO bib_numbers (bib_number, member_id, club_code, club_seq) VALUES (9990, $1, \'ZZ\', 2)', [P.a]), /duplicate key/)
 })
 
 test('replacement: the number moves to the new player when the old player has no bib event left', async () => {
   const rSprint = await reg(P.a, ev.sprint); await bibs.assignMissingBibs({ actor })
-  const n = await bibOf(P.a)
+  const n = await bibOf(P.a), id = await idOf(P.a)
   await tx(async (c) => { await c.query('UPDATE registrations SET member_id = $2 WHERE id = $1', [rSprint, P.b]); await bibs.handBibsOver(c, [P.a, P.b]) })
   assert.equal(await bibOf(P.b), n); assert.equal(await bibOf(P.a), null)
-  assert.equal((await query('SELECT transferred_from FROM bib_numbers WHERE bib_number = $1', [n])).rows[0].transferred_from, P.a)
+  assert.equal((await query('SELECT transferred_from FROM bib_numbers WHERE bib_number = $1', [id])).rows[0].transferred_from, P.a)
 })
 
 test('replacement when the old player keeps another bib event: the old player keeps the number, the new one waits for the assign button', async () => {
@@ -93,7 +97,7 @@ test('replacement when the old player keeps another bib event: the old player ke
   await tx(async (c) => { await c.query('UPDATE registrations SET member_id = $2 WHERE id = $1', [rSprint, P.b]); await bibs.handBibsOver(c, [P.a, P.b]) })
   assert.equal(await bibOf(P.a), n); assert.equal(await bibOf(P.b), null)
   const r = await bibs.assignMissingBibs({ actor })
-  assert.equal(r.assigned, 1); assert.ok((await bibOf(P.b)) > n)
+  assert.equal(r.assigned, 1); assert.ok((await seqOf(P.b)) > (await seqOf(P.a)))   // P.b is in the same club, so it gets the next number
 })
 
 test('replacement through the real approval path hands the number over (admin replace)', async () => {

@@ -55,6 +55,8 @@ export const dataVersions = pgTable("data_versions", {
 
 export const bibNumbers = pgTable("bib_numbers", {
 	bibNumber: integer("bib_number").primaryKey().notNull(),
+	clubCode: text("club_code").notNull(),
+	clubSeq: integer("club_seq").notNull(),
 	memberId: integer("member_id").notNull(),
 	assignedBy: integer("assigned_by"),
 	assignedAt: timestamp("assigned_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),

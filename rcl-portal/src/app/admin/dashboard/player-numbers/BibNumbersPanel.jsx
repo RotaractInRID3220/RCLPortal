@@ -91,7 +91,7 @@ export default function BibNumbersPanel() {
       </div>
       <p className="text-white/50 text-sm mb-6">
         For players in track events, swimming and the road race. One number per player, handed out in order (001, 002, ...), never changed afterwards.
-        If a player is replaced, the number goes to the player who takes over. {status && `Next number: ${status.next_display}.`}
+        If a player is replaced, the number goes to the player who takes over.
       </p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

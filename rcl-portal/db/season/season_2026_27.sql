@@ -29,7 +29,7 @@ INSERT INTO _season_events VALUES
   -- ---- Day 02: Badminton, Carrom, Table Tennis, Chess, Futsal ---------------------------------------
   ('Badminton Singles',       'individual', 'male',   1, 1, 0, 'D-02', 'standard'),
   ('Badminton Singles',       'individual', 'female', 1, 1, 0, 'D-02', 'standard'),
-  ('Badminton Mixed Doubles', 'team',       'mixed',  2, 2, 0, 'D-02', 'standard'),
+  ('Badminton Mixed Doubles', 'team',       'mixed',  2, 2, 2, 'D-02', 'standard'),
   ('Table Tennis Singles',       'individual', 'male',   1, 1, 0, 'D-02', 'standard'),
   ('Table Tennis Singles',       'individual', 'female', 1, 1, 0, 'D-02', 'standard'),
   ('Table Tennis Mixed Doubles', 'team',       'mixed',  2, 2, 0, 'D-02', 'standard'),

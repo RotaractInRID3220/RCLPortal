@@ -93,7 +93,7 @@ function DayNumbers() {
         player.playerName.toLowerCase().includes(searchLower) ||
         String(player.rmisId).toLowerCase().includes(searchLower) ||
         player.clubName.toLowerCase().includes(searchLower) ||
-        (player.bib || '').includes(searchLower) ||
+        (player.bib || '').toLowerCase().includes(searchLower) ||
         player.playerNumber.toLowerCase().includes(searchLower)
       );
     }
