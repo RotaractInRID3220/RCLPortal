@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import useDebounce from '@/hooks/useDebounce';
 
-// Bib numbers for track events, swimming and the road race. One number per player, assigned with one
+// Bib numbers for track and field events and the road race. One number per player, assigned with one
 // click, never changed afterwards. A number follows the replacement when its player is replaced.
 const FILTERS = [['all', 'All'], ['assigned', 'Assigned'], ['missing', 'Missing'], ['unused', 'Unused']];
 const LIMIT = 25;
@@ -90,7 +90,7 @@ export default function BibNumbersPanel() {
         </div>
       </div>
       <p className="text-white/50 text-sm mb-6">
-        For players in track events, swimming and the road race. One number per player, handed out in order (001, 002, ...), never changed afterwards.
+        For players in track and field events and the road race. One number per player, numbered per club (CLUB001, CLUB002, ...), never changed afterwards.
         If a player is replaced, the number goes to the player who takes over.
       </p>
 

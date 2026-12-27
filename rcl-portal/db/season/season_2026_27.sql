@@ -72,10 +72,10 @@ CROSS JOIN unnest(ARRAY['male', 'female']) AS g;
 INSERT INTO _season_events
 SELECT '4×50m Relay', 'trackTeam', g, 4, 4, 0, 'D-03', 'swimming' FROM unnest(ARRAY['male', 'female']) AS g;
 
--- bib_required follows the same rule as the admin "create event" form: track/swimming events and the last day.
+-- bib_required follows the same rule as the admin "create event" form: track and field events and the last day (not swimming).
 INSERT INTO events (sport_name, sport_type, gender_type, category, min_count, max_count, reserve_count, sport_day, limit_group, bib_required)
 SELECT s.name, s.stype, s.gender, c.category, s.minc, s.maxc, s.res, s.day, s.grp,
-       s.grp <> 'standard' OR s.day = (SELECT day_code FROM event_days ORDER BY sort_order DESC LIMIT 1)
+       s.grp = 'track' OR s.day = (SELECT day_code FROM event_days ORDER BY sort_order DESC LIMIT 1)
 FROM _season_events s
 CROSS JOIN (VALUES ('community'), ('institute')) AS c(category)
 WHERE NOT EXISTS (

@@ -25,7 +25,7 @@ export async function createEvent(input) {
   }
   const { rows: [event] } = await query(
     `INSERT INTO events (sport_name, sport_type, gender_type, category, min_count, max_count, reserve_count, registration_close, sport_day, limit_group, bib_required)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, $10 <> 'standard' OR $9 = (SELECT day_code FROM event_days ORDER BY sort_order DESC LIMIT 1)) RETURNING *`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, $10 = 'track' OR $9 = (SELECT day_code FROM event_days ORDER BY sort_order DESC LIMIT 1)) RETURNING *`,
     [input.name, input.type, input.gender, input.category, input.minPlayers ?? null, input.maxPlayers ?? null, input.reservePlayers ?? null,
      input.regClose ?? null, input.day, input.limitGroup ?? defaultLimitGroup(input.type)])
   return { ok: true, event }

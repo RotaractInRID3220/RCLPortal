@@ -1,5 +1,5 @@
 // Bib numbers: club short code + 3 digits (WEST001), numbered per club, one per player, for players registered in an event that needs a bib
-// (events.bib_required: track events, swimming, road race). Assigned by an admin with one button
+// (events.bib_required: track and field events and the road race, not swimming). Assigned by an admin with one button
 // ("assign missing numbers"); a number never changes and is never reused. When a player is
 // replaced or swapped out of every bib event, their number is handed to the player who takes over.
 import { query, tx } from '../db.mjs'

@@ -224,7 +224,7 @@ export default function PlayerNumberMobileLookupage() {
             <div className="p-4 space-y-4">
               {/* Details Grid */}
               <div className="space-y-3">
-                {/* Bib number (track events, swimming, road race): fixed once assigned */}
+                {/* Bib number (track and field events, road race): fixed once assigned */}
                 {playerData.bib_number && (
                   <div className="bg-cranberry/10 border border-cranberry/40 rounded-lg p-3">
                     <div className="flex items-center text-gray-300 text-xs mb-1">
