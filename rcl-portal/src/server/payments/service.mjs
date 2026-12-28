@@ -112,23 +112,33 @@ export async function financeStats() {
   const { rows: [r] } = await query(
     `SELECT (SELECT count(*)::int FROM players) AS players,
             (SELECT coalesce(sum(value), 0) FROM payment_slips WHERE approved = true) AS paid,
-            (SELECT count(*)::int FROM payment_slips WHERE approved IS NULL) AS pending`)
+            (SELECT count(*)::int FROM payment_slips WHERE approved IS NULL) AS pending,
+            (SELECT count(*)::int FROM clubs c WHERE EXISTS (SELECT 1 FROM players p WHERE p.club_id = c.club_id)) AS clubs_total,
+            (SELECT count(*)::int FROM clubs c WHERE EXISTS (SELECT 1 FROM players p WHERE p.club_id = c.club_id)
+                AND EXISTS (SELECT 1 FROM payment_slips s WHERE s.club_id = c.club_id)) AS clubs_uploaded`)
   const income = fee == null ? null : r.players * fee
   const paid = Number(r.paid)
   return { totalPlayers: r.players, registrationFee: fee, totalIncome: income, totalPaymentsReceived: paid,
-           amountYetToCome: income == null ? null : Math.max(0, income - paid), pendingSlips: r.pending }
+           amountYetToCome: income == null ? null : Math.max(0, income - paid), pendingSlips: r.pending,
+           clubsTotal: r.clubs_total, clubsUploaded: r.clubs_uploaded }
 }
 
 export async function clubsSummary() {
   const fee = await getFee()
   const { rows } = await query(
     `SELECT c.club_id, c.club_name, count(p.member_id)::int AS player_count,
-            coalesce((SELECT sum(value) FROM payment_slips s WHERE s.club_id = c.club_id AND s.approved = true), 0) AS paid
+            coalesce((SELECT sum(value) FROM payment_slips s WHERE s.club_id = c.club_id AND s.approved = true), 0) AS paid,
+            (SELECT count(*)::int FROM payment_slips s WHERE s.club_id = c.club_id) AS slips,
+            (SELECT count(*)::int FROM payment_slips s WHERE s.club_id = c.club_id AND s.approved IS NULL) AS slips_pending,
+            (SELECT count(*)::int FROM payment_slips s WHERE s.club_id = c.club_id AND s.approved = true) AS slips_approved,
+            (SELECT count(*)::int FROM payment_slips s WHERE s.club_id = c.club_id AND s.approved = false) AS slips_rejected,
+            (SELECT max(created_at) FROM payment_slips s WHERE s.club_id = c.club_id) AS last_slip_at
      FROM clubs c LEFT JOIN players p USING (club_id) GROUP BY c.club_id, c.club_name HAVING count(p.member_id) > 0 ORDER BY c.club_name`)
   const clubs = rows.map((r) => {
     const total = fee == null ? null : r.player_count * fee
     const paid = Number(r.paid)
-    return { club_id: r.club_id, club_name: r.club_name, playerCount: r.player_count, totalAmount: total, paidAmount: paid, toBePaid: total == null ? null : Math.max(0, total - paid) }
+    return { club_id: r.club_id, club_name: r.club_name, playerCount: r.player_count, totalAmount: total, paidAmount: paid, toBePaid: total == null ? null : Math.max(0, total - paid),
+             slips: r.slips, slipsPending: r.slips_pending, slipsApproved: r.slips_approved, slipsRejected: r.slips_rejected, lastSlipAt: r.last_slip_at, uploaded: r.slips > 0 }
   })
-  return { clubs, totalClubs: clubs.length, registrationFee: fee }
+  return { clubs, totalClubs: clubs.length, clubsUploaded: clubs.filter((c) => c.uploaded).length, registrationFee: fee }
 }

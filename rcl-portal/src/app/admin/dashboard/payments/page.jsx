@@ -34,8 +34,11 @@ const AdminPaymentsPage = () => {
     totalPlayers: 0,
     totalIncome: 0,
     totalPaymentsReceived: 0,
-    amountYetToCome: 0
+    amountYetToCome: 0,
+    clubsTotal: 0,
+    clubsUploaded: 0
   })
+  const [firstLoadDone, setFirstLoadDone] = useState(false)
   const [statsLoading, setStatsLoading] = useState(true)
 
   const itemsPerPage = 10
@@ -44,9 +47,16 @@ const AdminPaymentsPage = () => {
     fetchStats()
   }, [])
 
+  // search is applied after a short pause, not on every key press
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300)
+    return () => clearTimeout(t)
+  }, [searchTerm])
+
   useEffect(() => {
     fetchPayments()
-  }, [activeTab, currentPage, searchTerm])
+  }, [activeTab, currentPage, debouncedSearch])
 
   const fetchStats = async () => {
     try {
@@ -59,7 +69,9 @@ const AdminPaymentsPage = () => {
           registrationFee: data.registrationFee || 0,
           totalIncome: data.totalIncome || 0,
           totalPaymentsReceived: data.totalPaymentsReceived || 0,
-          amountYetToCome: data.amountYetToCome || 0
+          amountYetToCome: data.amountYetToCome || 0,
+          clubsTotal: data.clubsTotal || 0,
+          clubsUploaded: data.clubsUploaded || 0
         })
       }
     } catch (error) {
@@ -77,7 +89,7 @@ const AdminPaymentsPage = () => {
         tab: activeTab,
         page: currentPage.toString(),
         limit: itemsPerPage.toString(),
-        search: searchTerm
+        search: debouncedSearch
       })
 
       const response = await fetch(`/api/admin/payments?${params}`)
@@ -87,6 +99,8 @@ const AdminPaymentsPage = () => {
         setPayments(data.payments || [])
         setTotalPages(data.totalPages || 0)
         setTotalCount(data.totalCount || 0)
+        // the last item of the last page was approved/rejected: step back to the new last page
+        if ((data.totalPages || 0) > 0 && currentPage > data.totalPages) setCurrentPage(data.totalPages)
       } else {
         throw new Error('Failed to fetch payments')
       }
@@ -95,6 +109,7 @@ const AdminPaymentsPage = () => {
       toast.error('Failed to fetch payments')
     } finally {
       setComponentLoading(false)
+      setFirstLoadDone(true)
     }
   }
 
@@ -107,9 +122,11 @@ const AdminPaymentsPage = () => {
     setActiveTab(tab)
     setCurrentPage(1)
     setSearchTerm('')
+    setDebouncedSearch('')
   }
 
   const handlePageChange = (page) => {
+    if (page < 1 || page > totalPages || page === currentPage) return
     setCurrentPage(page)
   }
 
@@ -130,6 +147,7 @@ const AdminPaymentsPage = () => {
       if (response.ok) {
         toast.success('Payment approved successfully')
         fetchPayments() // Refresh the list
+        fetchStats()
         setSelectedPayment(null) // Close modal if open
       } else {
         const error = await response.json()
@@ -160,6 +178,7 @@ const AdminPaymentsPage = () => {
       if (response.ok) {
         toast.success('Payment rejected successfully')
         fetchPayments() // Refresh the list
+        fetchStats()
         setSelectedPayment(null) // Close modal if open
       } else {
         const error = await response.json()
@@ -239,48 +258,54 @@ const AdminPaymentsPage = () => {
     }
   }
 
+  // 1 … 4 5 [6] 7 8 … 20: always the first and last page, two either side of the current one, "…" for gaps
+  const pageList = () => {
+    const out = []
+    for (let i = 1; i <= totalPages; i++) {
+      if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= 2) out.push(i)
+      else if (out[out.length - 1] !== '…') out.push('…')
+    }
+    return out
+  }
+
   const renderPagination = () => {
     if (totalPages <= 1) return null
 
-    const pages = []
-    const startPage = Math.max(1, currentPage - 2)
-    const endPage = Math.min(totalPages, currentPage + 2)
-
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(
-        <Button
-          key={i}
-          variant={currentPage === i ? "default" : "outline"}
-          size="sm"
-          onClick={() => handlePageChange(i)}
-          className="cursor-pointer"
-        >
-          {i}
-        </Button>
-      )
-    }
-
     return (
-      <div className="flex items-center justify-between mt-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-6">
         <p className="text-sm text-gray-400">
           Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalCount)} of {totalCount} payments
         </p>
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             onClick={() => handlePageChange(currentPage - 1)}
-            disabled={currentPage === 1}
+            disabled={currentPage === 1 || componentLoading}
             className="cursor-pointer"
           >
             Previous
           </Button>
-          {pages}
+          {pageList().map((p, idx) => p === '…' ? (
+            <span key={`gap-${idx}`} className="px-1 text-gray-400">…</span>
+          ) : (
+            <Button
+              key={p}
+              variant={currentPage === p ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => handlePageChange(p)}
+              disabled={componentLoading}
+              aria-current={currentPage === p ? 'page' : undefined}
+              className="cursor-pointer min-w-9"
+            >
+              {p}
+            </Button>
+          ))}
           <Button
             variant="outline"
             size="sm"
             onClick={() => handlePageChange(currentPage + 1)}
-            disabled={currentPage === totalPages}
+            disabled={currentPage === totalPages || componentLoading}
             className="cursor-pointer"
           >
             Next
@@ -290,7 +315,7 @@ const AdminPaymentsPage = () => {
     )
   }
 
-  if (componentLoading && payments.length === 0) {
+  if (!firstLoadDone) {
     return (
       <div className="flex justify-center items-center h-screen">
         <img src="/load.svg" alt="Loading..." className="w-20" />
@@ -316,7 +341,7 @@ const AdminPaymentsPage = () => {
       </div>
 
       {/* Stats Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="bg-white/5">
           <CardContent className="p-4">
             <div className="flex items-center space-x-4">
@@ -369,6 +394,28 @@ const AdminPaymentsPage = () => {
                   <p className="text-xl font-bold text-orange-500">Rs. {stats.amountYetToCome.toLocaleString()}</p>
                 )}
                 <p className="text-xs text-gray-500">Pending collection</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white/5">
+          <CardContent className="p-4">
+            <div className="flex items-center space-x-4">
+              <div className="p-3 rounded-full bg-purple-500/20">
+                <Building2 className="w-6 h-6 text-purple-500" />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm text-gray-400">Clubs Uploaded Slips</p>
+                {statsLoading ? (
+                  <div className="h-7 w-24 bg-white/10 animate-pulse rounded" />
+                ) : (
+                  <p className="text-xl font-bold">{stats.clubsUploaded} <span className="text-sm font-normal text-gray-400">of {stats.clubsTotal} clubs</span></p>
+                )}
+                <div className="mt-1 h-1.5 w-full rounded bg-white/10 overflow-hidden">
+                  <div className="h-full bg-purple-500" style={{ width: `${stats.clubsTotal ? Math.round((stats.clubsUploaded / stats.clubsTotal) * 100) : 0}%` }} />
+                </div>
+                <p className="text-xs text-gray-500">{Math.max(0, stats.clubsTotal - stats.clubsUploaded)} clubs have not uploaded</p>
               </div>
             </div>
           </CardContent>
